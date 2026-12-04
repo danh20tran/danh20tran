@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Branch &amp; Bound Solver</title>
+<style>
+:root{--bg:#f4f7fb;--panel:#fff;--ink:#172337;--muted:#66758a;--line:#dce4ee;--blue:#2459d3;--blue-soft:#eaf0ff;--green:#137a52;--green-soft:#e8f7f0;--red:#b54747;--red-soft:#fff0f0;--amber:#946200;--amber-soft:#fff6df;--shadow:0 8px 26px rgba(29,49,79,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#14233d;color:white;padding:25px max(22px,calc((100% - 1200px)/2));}
+header .eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#a9c0ed;font-weight:800}
+header h1{margin:5px 0 4px;font-size:clamp(25px,4vw,35px);letter-spacing:-.03em}
+header p{margin:0;color:#c6d2e5}
+main{max-width:1200px;margin:24px auto;padding:0 18px 50px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:white;color:var(--ink);border-radius:9px;padding:9px 14px;font-weight:650;transition:.15s}
+button:hover{transform:translateY(-1px);box-shadow:0 4px 12px #17233718}
+button.primary{background:var(--blue);border-color:var(--blue);color:white}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:19px;box-shadow:var(--shadow);min-width:0}
+.card h2{font-size:17px;margin:0 0 13px;letter-spacing:-.01em}
+.problem{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.equation{background:#f7f9fc;border:1px solid #e8edf4;border-radius:10px;padding:12px}
+.equation strong{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.math{font-family:Georgia,serif;font-size:18px;line-height:1.9}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#f7f9fc;border:1px solid #e8edf4;border-radius:10px;padding:12px}
+.stat span{display:block;color:var(--muted);font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.06em}
+.stat b{display:block;font-size:23px;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat small{color:var(--muted);font-size:11px}
+.status{margin-top:12px;padding:10px 12px;border-radius:9px;background:var(--blue-soft);color:#244a9d;font-size:13px}
+.status.done{background:var(--green-soft);color:var(--green)}
+.status.warn{background:var(--amber-soft);color:var(--amber)}
+.section{margin-top:16px}
+.tree-wrap{overflow:auto;border:1px solid var(--line);border-radius:11px;background:linear-gradient(#fff,#fbfcfe);padding:10px;min-height:230px}
+.tree-canvas{position:relative;min-height:210px}
+.tree-lines{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.node{position:absolute;transform:translate(-50%,-50%);width:142px;min-height:74px;text-align:left;padding:8px 10px;border-radius:10px;background:white;border:1px solid #cbd5e1;box-shadow:0 3px 10px #17233712;font-size:11px;line-height:1.35;z-index:2}
+.node b{display:block;font-size:12px;margin-bottom:3px}
+.node .node-meta{color:var(--muted)}
+.node.selected{outline:3px solid #9bb5ff;border-color:var(--blue)}
+.node.pending{border-style:dashed;color:var(--muted)}
+.node.integer{background:var(--green-soft);border-color:#8bd0b1}
+.node.pruned,.node.infeasible{background:var(--red-soft);border-color:#e6a4a4}
+.node.branch{background:var(--blue-soft);border-color:#a9bfff}
+.node-key{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:10px 0 0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#b7c2d0}
+.dot.integer{background:#36a578}.dot.pruned{background:#d46b6b}.dot.branch{background:#5681ed}.dot.pending{background:white;border:1px dashed #8290a3}
+.detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.detail{background:#f7f9fc;border-radius:9px;padding:10px}
+.detail span{font-size:11px;color:var(--muted);display:block}
+.detail b{font-size:15px;font-variant-numeric:tabular-nums}
+.log{max-height:245px;overflow:auto;padding:0;margin:0;list-style:none}
+.log li{padding:9px 0;border-bottom:1px solid #edf1f6;font-size:12px;color:#46566c}
+.log li:last-child{border:0}
+.log strong{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #edf1f6}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.final{background:var(--green-soft);border:1px solid #b5e3ce;border-radius:12px;padding:13px;margin-top:13px}
+.final strong{color:var(--green)}
+.explain{font-size:13px;color:#536277}
+.footer{font-size:11px;color:var(--muted);text-align:center;margin:24px 0}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){main{padding:0 11px 35px}.card{padding:14px}.problem{grid-template-columns:1fr}.stats{gap:6px}.stat{padding:9px}.stat b{font-size:19px}.toolbar button{flex:1}}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Interactive optimization lab</div>
+  <h1>Branch &amp; Bound Solver</h1>
+  <p>Explore how linear programming bounds lead to an optimal integer solution.</p>
+</header>
+<main>
+  <div class="toolbar">
+    <button class="primary" id="stepBtn">▶ Run next step</button>
+    <button id="runBtn">Run to completion</button>
+    <button id="resetBtn">↺ Reset solver</button>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. Integer programming problem</h2>
+      <div class="problem">
+        <div class="equation"><strong>Objective: maximize</strong><div class="math">Z = 8x₁ + 11x₂</div></div>
+        <div class="equation"><strong>Decision variables</strong><div class="math">x₁, x₂ ≥ 0</div><div class="math">x₁, x₂ ∈ ℤ</div></div>
+        <div class="equation" style="grid-column:1/-1"><strong>Subject to</strong><div class="math">5x₁ + 7x₂ ≤ 40</div><div class="math">4x₁ + 2x₂ ≤ 24</div></div>
+      </div>
+      <p class="note">The LP relaxation temporarily removes the integer restriction. Branch-and-Bound then adds integer restrictions through branching.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Solver progress</h2>
+      <div class="stats">
+        <div class="stat"><span>Best integer Z</span><b id="bestZ">—</b><small>Incumbent</small></div>
+        <div class="stat"><span>Nodes explored</span><b id="explored">0</b><small>Processed nodes</small></div>
+        <div class="stat"><span>Open nodes</span><b id="open">1</b><small>Waiting to process</small></div>
+      </div>
+      <div class="status" id="status">Ready. Run one step to solve the root LP relaxation.</div>
+      <div class="final" id="finalBox" hidden>
+        <strong>Optimal integer solution proven</strong>
+        <div class="math" id="finalSolution"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card section">
+    <h2>3. Branch-and-Bound search tree</h2>
+    <p class="explain">Select a node to inspect its LP solution, objective bound, added constraint, and decision. The tree is generated by the solver as it runs.</p>
+    <div class="tree-wrap"><div class="tree-canvas" id="treeCanvas"><div class="note">The root node will appear after the first step.</div></div></div>
+    <div class="node-key">
+      <span><i class="dot branch"></i>Branched</span><span><i class="dot integer"></i>Integer solution</span><span><i class="dot pruned"></i>Pruned / infeasible</span><span><i class="dot pending"></i>Pending</span>
+    </div>
+  </section>
+
+  <div class="grid section">
+    <section class="card">
+      <h2>4. Selected node details</h2>
+      <div id="nodeDetails" class="explain">Select a node in the search tree to see its details.</div>
+    </section>
+    <section class="card">
+      <h2>5. Algorithm activity</h2>
+      <ul class="log" id="log"><li>Solver initialized. No nodes have been processed yet.</li></ul>
+    </section>
+  </div>
+
+  <section class="card section">
+    <h2>6. Final result and constraint check</h2>
+    <div id="resultArea" class="explain">The final result will appear here after the algorithm finishes.</div>
+  </section>
+  <p class="footer">Branch-and-Bound is implemented in this page using JavaScript. No external optimization solver is used.</p>
+</main>
+<script>
+(() => {
+  const EPS = 1e-7;
+  const baseConstraints = [
+    {a:5,b:7,c:40,label:"5x₁ + 7x₂ ≤ 40"},
+    {a:4,b:2,c:24,label:"4x₁ + 2x₂ ≤ 24"}
+  ];
+  let nodes = [], queue = [], incumbent = null, explored = 0, selectedId = 0, finished = false, nextId = 0;
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number.isFinite(n) ? (Math.abs(n-Math.round(n))<1e-6 ? String(Math.round(n)) : n.toFixed(3)) : "—";
+  const objective = (x,y) => 8*x + 11*y;
+  const isInteger = n => Math.abs(n-Math.round(n)) < 1e-6;
+
+  function solveLP(constraints) {
+    // Enumerate intersections of every pair of boundary lines, including x1=0 and x2=0.
+    const lines = [{a:1,b:0,c:0},{a:0,b:1,c:0},...constraints];
+    let candidates = [];
+    for (let i=0;i<lines.length;i++) for (let j=i+1;j<lines.length;j++) {
+      const p=lines[i], q=lines[j], det=p.a*q.b-q.a*p.b;
+      if (Math.abs(det)<EPS) continue;
+      const x=(p.c*q.b-q.c*p.b)/det;
+      const y=(p.a*q.c-q.a*p.c)/det;
+      if (!Number.isFinite(x)||!Number.isFinite(y)||x < -EPS||y < -EPS) continue;
+      if (constraints.every(k=>k.a*x+k.b*y<=k.c+EPS)) candidates.push({x:Math.max(0,x),y:Math.max(0,y),z:objective(x,y)});
+    }
+    if (!candidates.length) return null;
+    candidates.sort((u,v)=>v.z-u.z);
+    return candidates[0];
+  }
+
+  function addLog(message) {
+    const li=document.createElement("li"); li.innerHTML=message;
+    $("log").prepend(li);
+  }
+
+  function createNode(parentId, depth, constraints, branchText) {
+    const node={id:nextId++,parentId,depth,constraints,branchText,status:"pending",lp:null,decision:"Waiting to be processed",children:[]};
+    nodes.push(node);
+    if(parentId!==null) nodes.find(n=>n.id===parentId).children.push(node.id);
+    queue.push(node.id);
+    return node;
+  }
+
+  function reset() {
+    nodes=[];queue=[];incumbent=null;explored=0;selectedId=0;finished=false;nextId=0;
+    createNode(null,0,baseConstraints.slice(),"Root problem");
+    $("log").innerHTML="<li>Solver initialized. The root node contains the original two constraints.</li>";
+    $("finalBox").hidden=true;
+    $("finalSolution").textContent="";
+    $("resultArea").textContent="The final result will appear here after the algorithm finishes.";
+    $("status").className="status";
+    $("status").textContent="Ready. Run one step to solve the root LP relaxation.";
+    render();
+  }
+
+  function processNext() {
+    if(finished||queue.length===0) return;
+    const id=queue.shift(), node=nodes.find(n=>n.id===id);
+    explored++;
+    node.lp=solveLP(node.constraints);
+
+    if(!node.lp) {
+      node.status="infeasible";
+      node.decision="Pruned: this node has no feasible LP solution.";
+      addLog(`<strong>Node ${node.id}:</strong> LP relaxation is infeasible. Prune this node.`);
+    } else if(incumbent && node.lp.z <= incumbent.z + EPS) {
+      node.status="pruned";
+      node.decision=`Pruned by bound: LP upper bound ${fmt(node.lp.z)} cannot beat incumbent ${fmt(incumbent.z)}.`;
+      addLog(`<strong>Node ${node.id}:</strong> bound ${fmt(node.lp.z)} ≤ incumbent ${fmt(incumbent.z)}. Prune.`);
+    } else if(isInteger(node.lp.x)&&isInteger(node.lp.y)) {
+      node.status="integer";
+      const candidate={x:Math.round(node.lp.x),y:Math.round(node.lp.y),z:objective(Math.round(node.lp.x),Math.round(node.lp.y)),nodeId:node.id};
+      if(!incumbent||candidate.z>incumbent.z+EPS) {
+        incumbent=candidate;
+        node.decision=`Integer-feasible solution found. Incumbent updated to Z = ${fmt(candidate.z)}.`;
+        addLog(`<strong>Node ${node.id}:</strong> integer solution (${candidate.x}, ${candidate.y}), Z = ${fmt(candidate.z)}. Update incumbent.`);
+      } else {
+        node.decision="Integer-feasible solution found, but it does not improve the incumbent.";
+        addLog(`<strong>Node ${node.id}:</strong> integer solution found, but it does not improve the incumbent.`);
+      }
+    } else {
+      node.status="branch";
+      const fx=node.lp.x-Math.floor(node.lp.x), fy=node.lp.y-Math.floor(node.lp.y);
+      const variable = !isInteger(node.lp.x) && (isInteger(node.lp.y)||fx>=fy) ? "x" : "y";
+      const value=variable==="x"?node.lp.x:node.lp.y;
+      const floor=Math.floor(value), ceil=Math.ceil(value);
+      node.decision=`Branch on ${variable==="x"?"x₁":"x₂"} = ${fmt(value)}: create ≤ ${floor} and ≥ ${ceil} subproblems.`;
+      const lowConstraint=variable==="x"?{a:1,b:0,c:floor,label:`x₁ ≤ ${floor}`}:{a:0,b:1,c:floor,label:`x₂ ≤ ${floor}`};
+      const highConstraint=variable==="x"?{a:-1,b:0,c:-ceil,label:`x₁ ≥ ${ceil}`}:{a:0,b:-1,c:-ceil,label:`x₂ ≥ ${ceil}`};
+      createNode(node.id,node.depth+1,node.constraints.concat([lowConstraint]),lowConstraint.label);
+      createNode(node.id,node.depth+1,node.constraints.concat([highConstraint]),highConstraint.label);
+      addLog(`<strong>Node ${node.id}:</strong> LP solution (${fmt(node.lp.x)}, ${fmt(node.lp.y)}), bound ${fmt(node.lp.z)}. ${node.decision}`);
+    }
+    selectedId=node.id;
+    if(queue.length===0) {
+      finished=true;
+      addLog("<strong>Finished:</strong> no open nodes remain. The incumbent is optimal.");
+    }
+    render();
+  }
+
+  function runAll() {
+    let guard=0;
+    while(queue.length&&guard<1000&&!finished){processNext();guard++;}
+  }
+
+  function layoutTree() {
+    let leaf=0, positions={};
+    function place(id) {
+      const n=nodes.find(v=>v.id===id);
+      if(!n.children.length){const x=leaf++;positions[id]={x,y:n.depth};return positions[id];}
+      const kids=n.children.map(place);
+      positions[id]={x:kids.reduce((s,p)=>s+p.x,0)/kids.length,y:n.depth};
+      return positions[id];
+    }
+    if(nodes.length) place(0);
+    return {positions,leaves:Math.max(leaf,1)};
+  }
+
+  function renderTree() {
+    const canvas=$("treeCanvas");
+    if(!nodes.length){canvas.innerHTML='<div class="note">No nodes.</div>';return;}
+    const {positions,leaves}=layoutTree();
+    const width=Math.max(700,leaves*185+70), height=Math.max(210,(Math.max(...nodes.map(n=>n.depth))+1)*132+55);
+    canvas.style.width=width+"px";canvas.style.height=height+"px";canvas.innerHTML="";
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("class","tree-lines");svg.setAttribute("width",width);svg.setAttribute("height",height);
+    nodes.forEach(n=>{if(n.parentId!==null){
+      const p=positions[n.parentId],c=positions[n.id];
+      const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",55+p.x*185);line.setAttribute("y1",45+p.y*132+37);
+      line.setAttribute("x2",55+c.x*185);line.setAttribute("y2",45+c.y*132-37);
+      line.setAttribute("stroke","#b8c5d6");line.setAttribute("stroke-width","2");svg.appendChild(line);
+    }});
+    canvas.appendChild(svg);
+    nodes.forEach(n=>{
+      const p=positions[n.id],btn=document.createElement("button");
+      btn.className="node "+n.status+(n.id===selectedId?" selected":"");
+      btn.style.left=(55+p.x*185)+"px";btn.style.top=(45+p.y*132)+"px";
+      const solution=n.lp?`(${fmt(n.lp.x)}, ${fmt(n.lp.y)})`:"LP not solved";
+      const bound=n.lp?`UB: ${fmt(n.lp.z)}`:"";
+      btn.innerHTML=`<b>Node ${n.id}</b><span class="node-meta">${solution}<br>${bound}<br>${n.status.toUpperCase()}</span>`;
+      btn.title=n.branchText;
+      btn.addEventListener("click",()=>{selectedId=n.id;render();});
+      canvas.appendChild(btn);
+    });
+  }
+
+  function renderDetails() {
+    const n=nodes.find(v=>v.id===selectedId);
+    if(!n){$("nodeDetails").textContent="Select a node in the search tree.";return;}
+    const lp=n.lp;
+    const constraints=n.constraints.map(c=>c.label).join("<br>");
+    $("nodeDetails").innerHTML=`
+      <div class="detail-grid">
+        <div class="detail"><span>Node</span><b>${n.id}</b></div>
+        <div class="detail"><span>Depth</span><b>${n.depth}</b></div>
+        <div class="detail"><span>Status</span><b>${n.status}</b></div>
+        <div class="detail"><span>LP upper bound</span><b>${lp?fmt(lp.z):"Not solved"}</b></div>
+        <div class="detail"><span>LP x₁</span><b>${lp?fmt(lp.x):"—"}</b></div>
+        <div class="detail"><span>LP x₂</span><b>${lp?fmt(lp.y):"—"}</b></div>
+      </div>
+      <p><strong>Branch constraint:</strong> ${n.branchText}</p>
+      <p><strong>Constraints at this node:</strong><br>${constraints}</p>
+      <p><strong>Decision:</strong> ${n.decision}</p>`;
+  }
+
+  function render() {
+    $("bestZ").textContent=incumbent?fmt(incumbent.z):"—";
+    $("explored").textContent=explored;
+    $("open").textContent=queue.length;
+    $("stepBtn").disabled=finished;
+    $("runBtn").disabled=finished;
+    $("status").className="status"+(finished?" done":"");
+    $("status").textContent=finished?"Completed: every remaining node has been explored or pruned.":`Next: process Node ${queue.length?queue[0]:"—"}.`;
+    if(finished&&incumbent){
+      $("finalBox").hidden=false;
+      $("finalSolution").textContent=`x₁ = ${incumbent.x},  x₂ = ${incumbent.y},  Z = ${fmt(incumbent.z)}`;
+      $("resultArea").innerHTML=`
+        <div class="detail-grid">
+          <div class="detail"><span>Optimal x₁</span><b>${incumbent.x}</b></div>
+          <div class="detail"><span>Optimal x₂</span><b>${incumbent.y}</b></div>
+          <div class="detail"><span>Maximum Z</span><b>${fmt(incumbent.z)}</b></div>
+          <div class="detail"><span>Nodes explored</span><b>${explored}</b></div>
+        </div>
+        <table style="margin-top:12px"><thead><tr><th>Constraint</th><th>Left side</th><th>Limit</th><th>Slack</th></tr></thead>
+        <tbody>
+          <tr><td>5x₁ + 7x₂ ≤ 40</td><td>${5*incumbent.x+7*incumbent.y}</td><td>40</td><td>${40-5*incumbent.x-7*incumbent.y}</td></tr>
+          <tr><td>4x₁ + 2x₂ ≤ 24</td><td>${4*incumbent.x+2*incumbent.y}</td><td>24</td><td>${24-4*incumbent.x-2*incumbent.y}</td></tr>
+        </tbody></table>
+        <p><strong>Conclusion:</strong> The Branch-and-Bound search has finished. Since no unexplored node can produce a better integer solution, this incumbent is optimal.</p>`;
+    }
+    renderTree();renderDetails();
+  }
+
+  $("stepBtn").addEventListener("click",processNext);
+  $("runBtn").addEventListener("click",runAll);
+  $("resetBtn").addEventListener("click",reset);
+  reset();
+})();
+</script>
+</body>
+</html>
